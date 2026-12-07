@@ -16,7 +16,7 @@ class TestEmailConnection(SimpleTestCase):
     def test_sends_test_email_to_recipient_using_delivery_backend(self):
         output = StringIO()
 
-        call_command('test_email_connection', 'recipient@example.com', stdout=output)
+        call_command('test_email_connection', recipient='recipient@example.com', stdout=output)
 
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].subject, 'Test email')
