@@ -38,3 +38,9 @@ class TestMaintenanceMode(APITestCase):
         endpoint = '/status/health'
         response = self.client.get(endpoint)
         self.assertNotEqual(response.status_code, HTTP_503_SERVICE_UNAVAILABLE)
+
+    @mock.patch.dict('os.environ', {'MAINTENANCE_MODE': 'True'}, clear=True)
+    def test_maintenance_mode_enabled_probe_endpoints_should_work(self):
+        for endpoint in ['/status/readiness', '/status/startup']:
+            response = self.client.get(endpoint)
+            self.assertNotEqual(response.status_code, HTTP_503_SERVICE_UNAVAILABLE)
