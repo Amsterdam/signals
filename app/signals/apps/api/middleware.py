@@ -56,6 +56,7 @@ class MaintenanceModeMiddleware:
             'health_check',
             'readiness_check',
             'startup_check',
+            'liveness_check',
         }:
             response = HttpResponse('API in maintenance mode', status=503)
         else:
