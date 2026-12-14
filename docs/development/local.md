@@ -64,6 +64,11 @@ corresponding file in the docker-compose/environments/ directory. Note that
 changes to these files will only take effect when the Docker Compose containers
 are recreated.
 
+`DISABLE_SERVER_SIDE_CURSORS` defaults to `False`, preserving Django's
+server-side cursor behavior. Set `DISABLE_SERVER_SIDE_CURSORS=true` in the
+environment of the API and workers when using PgBouncer transaction pooling.
+The accepted true values are `True`, `true`, and `1`.
+
 You can view the environment variables used by a running container by running
 the following command:
 

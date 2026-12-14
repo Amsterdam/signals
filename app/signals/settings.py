@@ -220,7 +220,8 @@ DATABASES: dict[str, dict[str, str | int | None]] = {
         'USER': os.getenv('DATABASE_USER', 'signals'),
         'PASSWORD': os.getenv('DATABASE_PASSWORD', 'insecure'),
         'HOST': os.getenv('DATABASE_HOST_OVERRIDE'),
-        'PORT': os.getenv('DATABASE_PORT_OVERRIDE', '5432')
+        'PORT': os.getenv('DATABASE_PORT_OVERRIDE', '5432'),
+        'DISABLE_SERVER_SIDE_CURSORS': os.getenv('DISABLE_SERVER_SIDE_CURSORS', False) in TRUE_VALUES,
     },
 }
 
