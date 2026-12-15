@@ -731,3 +731,8 @@ IMPORT_EXPORT_FORMATS = [JSON]
 
 # Automation settings
 AUTOMATION_SET_STATE_DELAY = int(os.getenv("AUTOMATION_SET_STATE_DELAY", "0"))
+
+# Decisions uses the full prediction endpoint URL.
+LLM_API_URL = os.getenv("LLM_API_URL", "").strip()
+LLM_API_KEY = os.getenv("LLM_API_KEY")
+LLM_MODEL = os.getenv("LLM_MODEL")

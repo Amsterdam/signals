@@ -9,6 +9,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from signals.apps.api.ml_tool import decisions
 from signals.apps.api.ml_tool.client import MLToolClient
 from signals.apps.signals.models import Category
 import pickle
@@ -122,6 +123,14 @@ class MlPredictCategoryView(APIView):
             return Response(status=status.HTTP_200_OK, data=data)
 
     def post(self, request, *args, **kwargs):
+        if settings.LLM_API_URL:
+            text = request.data.get('text', '') if isinstance(request.data, dict) else ''
+            category, score = decisions.predict(text)
+            return Response({
+                'hoofdrubriek': [[category.parent.get_absolute_url(request)], [score]],
+                'subrubriek': [[category.get_absolute_url(request)], [score]],
+            })
+
         try:
             classifier = Classifier.objects.get(is_active=True)
             return self.get_prediction_new_ml_proxy(request, classifier)
