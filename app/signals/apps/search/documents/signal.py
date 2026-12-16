@@ -110,7 +110,7 @@ class SignalDocument(DocumentBase):
                         'code': department.code,
                         'name': department.name,
                         'is_intern': department.is_intern,
-                    } for department in category_assignment.category.departments.iterator()],
+                    } for department in category_assignment.category.departments.all()],
                     'parent': {
                         'name': category_assignment.category.parent.name,
                         'slug': category_assignment.category.parent.slug,

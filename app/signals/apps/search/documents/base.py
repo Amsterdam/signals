@@ -2,7 +2,7 @@
 # Copyright (C) 2019 - 2021 Gemeente Amsterdam
 import logging
 
-from django.db.models import Case, When
+from django.db.models import Case, QuerySet, When
 from elasticsearch.helpers import bulk
 from elasticsearch_dsl import Document, Index, Search
 
@@ -54,25 +54,39 @@ class DocumentBase(Document):
 
     @classmethod
     def prepare_batch(cls, queryset, chunk_size=2000):
-        # The indexing queryset uses prefetch_related(), for which Django requires an
-        # explicit chunk_size on iterator(). 2000 matches Django's own default.
-        for obj in queryset.iterator(chunk_size=chunk_size):
+        objects = queryset.iterator(chunk_size=chunk_size) if isinstance(queryset, QuerySet) else queryset
+        for obj in objects:
             yield cls().create_document(obj).create_document_dict()
 
     @classmethod
+    def iter_batches(cls, queryset, size, after=0, high_water=None):
+        if size < 1:
+            raise ValueError('Batch size must be positive')
+        if high_water is None:
+            high_water = queryset.order_by('-pk').values_list('pk', flat=True).first() or 0
+        while after < high_water:
+            objects = list(queryset.filter(pk__gt=after, pk__lte=high_water).order_by('pk')[:size])
+            if not objects:
+                break
+            yield objects
+            after = objects[-1].pk
+
+    @classmethod
+    def bulk_batch(cls, objects, size, using=None):
+        bulk(
+            client=cls._get_connection(using),
+            actions=cls.prepare_batch(objects, chunk_size=size),
+            chunk_size=size,
+        )
+
+    @classmethod
     def bulk(cls, queryset, size, using=None):
-        es = cls._get_connection(using)
-        for start in range(0, queryset.count(), size):
-            end = start + size
-            bulk(
-                client=es,
-                actions=cls.prepare_batch(queryset[start:end], chunk_size=size),
-                chunk_size=size,
-            )
+        for objects in cls.iter_batches(queryset, size):
+            cls.bulk_batch(objects, size, using)
 
     @classmethod
     def index_documents(cls, index=None, using=None, batch=1000, queryset=None):
-        qs = queryset.all() if queryset else cls().get_queryset()
+        qs = queryset.all() if queryset is not None else cls().get_queryset()
 
         cls.init(index, using)
         cls.bulk(qs, batch, using)
