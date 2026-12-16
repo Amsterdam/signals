@@ -1,9 +1,12 @@
 # Recovering the Elasticsearch index
 
-`elastic_recover_index` adds or replaces documents in the **existing** configured
+`elastic_index --index-all --checkpoint ...` adds or replaces documents in the **existing** configured
 `SEARCH.CONNECTION.INDEX`. It never clears or recreates the index. It uses the
 same Signal primary keys as document IDs, so replaying a partially successful
 batch is idempotent. The command requires a concrete index, not an alias.
+This is an optional resumable mode of the existing command: without
+`--checkpoint`, its existing options keep working. Checkpoint mode requires
+`--index-all` and refuses clear/init, single-ID and date-range options.
 
 Run it as a separate management-command process with the application's database
 and Elasticsearch configuration. Use a dedicated process/container with its own
@@ -20,7 +23,7 @@ volume. Mount it at the same path after replacing the process/container. The
 filesystem must support POSIX `flock`, atomic replacement and `fsync`.
 
 ```shell
-python manage.py elastic_recover_index \
+python manage.py elastic_index --index-all \
   --checkpoint /persistent/index-recovery/signals.json \
   --batch-size 500 --max-retries 3
 ```
@@ -73,7 +76,7 @@ After the historical pass, run an explicit catch-up covering the saved
 
 ```shell
 python manage.py elastic_index --from-date YYYY-MM-DD --to-date YYYY-MM-DD
-python manage.py elastic_recover_index \
+python manage.py elastic_index --index-all \
   --checkpoint /persistent/index-recovery/signals.json \
   --batch-size 500 --verify-only
 ```

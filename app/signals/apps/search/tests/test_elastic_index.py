@@ -14,7 +14,7 @@ from django.test import SimpleTestCase
 from elasticsearch import ConnectionTimeout, TransportError
 from elasticsearch.helpers import BulkIndexError
 
-from signals.apps.search.management.commands import elastic_recover_index as recovery
+from signals.apps.search.management.commands import elastic_index as recovery
 
 
 class TestRecoverIndex(SimpleTestCase):
@@ -32,11 +32,39 @@ class TestRecoverIndex(SimpleTestCase):
         self.document.iter_batches.return_value = [[SimpleNamespace(pk=2)], [SimpleNamespace(pk=10)]]
 
     def run_command(self, **options):
-        call_command('elastic_recover_index', checkpoint=self.path, batch_size=2,
+        call_command('elastic_index', '--index-all', checkpoint=self.path, batch_size=2,
                      stdout=self.output, stderr=self.errors, **options)
 
     def state(self):
         return json.loads(self.path.read_text())
+
+    def test_existing_index_all_without_checkpoint_is_unchanged(self):
+        call_command('elastic_index', '--index-all', stdout=self.output)
+        self.document.index_documents.assert_called_once_with()
+        self.document.bulk_batch.assert_not_called()
+        self.assertFalse(self.path.exists())
+
+    def test_checkpoint_dry_run_does_not_contact_services_or_create_files(self):
+        self.run_command(_dry_run=True)
+        self.document._get_connection.assert_not_called()
+        self.document.bulk_batch.assert_not_called()
+        self.assertEqual(list(self.path.parent.iterdir()), [])
+
+    def test_checkpoint_refuses_other_operations(self):
+        for options in ({'_clear_index': True}, {'_init_index': True}, {'signal_id': '1'},
+                        {'signal_ids': '1,2'}, {'from_date': '2026-01-01'}, {'to_date': '2026-01-02'}):
+            with self.subTest(options=options):
+                with self.assertRaisesMessage(CommandError, 'cannot be combined'):
+                    self.run_command(**options)
+        self.document.clear_index.assert_not_called()
+        self.document._get_connection.assert_not_called()
+        self.assertFalse(self.path.exists())
+
+    def test_recovery_options_require_checkpoint_and_index_all(self):
+        with self.assertRaisesMessage(CommandError, 'require --index-all --checkpoint'):
+            call_command('elastic_index', '--index-all', batch_size=500, stdout=self.output)
+        with self.assertRaisesMessage(CommandError, '--checkpoint requires --index-all'):
+            call_command('elastic_index', checkpoint=self.path, stdout=self.output)
 
     def test_partial_failure_replays_batch_and_retains_original_high_water(self):
         failure = BulkIndexError('partial failure', [{'index': {'status': 400}}])
@@ -97,7 +125,7 @@ class TestRecoverIndex(SimpleTestCase):
             with self.assertRaisesMessage(CommandError, 'differs'):
                 self.run_command()
         with self.assertRaisesMessage(CommandError, 'differs'):
-            call_command('elastic_recover_index', checkpoint=self.path, batch_size=3)
+            call_command('elastic_index', '--index-all', checkpoint=self.path, batch_size=3)
         self.assertEqual(self.path.read_text(), original)
 
     def test_corrupt_checkpoint_is_not_replaced(self):
