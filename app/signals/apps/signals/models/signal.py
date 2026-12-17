@@ -79,6 +79,7 @@ class Signal(CreatedUpdatedModel):
             models.Index(fields=['created_at']),
             models.Index(fields=['id', 'parent']),
             models.Index(fields=['source']),
+            models.Index(fields=['updated_at']),
         ]
 
     def __init__(self, *args, **kwargs):
