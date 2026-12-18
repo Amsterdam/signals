@@ -30,7 +30,7 @@ class MySignalsTokenAuthentication(TokenAuthentication):
         except model.DoesNotExist:
             raise AuthenticationFailed('Invalid token.')
 
-        if not Reporter.objects.filter(email__iexact=token.reporter_email).exists():
+        if not Reporter.objects.filter(email=token.reporter_email).exists():
             raise AuthenticationFailed('Invalid token.')
 
         return AuthenticatedReporter(email=token.reporter_email), token

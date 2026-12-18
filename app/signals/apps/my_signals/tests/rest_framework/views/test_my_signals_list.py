@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 # Copyright (C) 2022 Gemeente Amsterdam
+from django.db import connection
 from django.db.models import Q
 from django.test import override_settings
 from django.urls import include, path
@@ -77,6 +78,27 @@ class TestMySignalsListEndpoint(APITestCase):
             else:
                 self.assertEqual('OPEN', signal_response_data['status']['state'])
                 self.assertEqual('Open', signal_response_data['status']['state_display'])
+
+    def test_my_signals_excludes_dotless_i_lookalike_reporter(self):
+        if connection.vendor != 'postgresql':
+            self.skipTest('The reported email comparison issue depends on PostgreSQL collation behavior')
+
+        # PostgreSQL UPPER() can map dotless i to ASCII I, making these addresses equal under iexact.
+        # The list must still contain only signals belonging to the exact reporter email.
+        victim_email = 'reporter@gmail.com'
+        lookalike_email = 'reporter@gma\u0131l.com'
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT UPPER(%s) = UPPER(%s)', [lookalike_email, victim_email])
+            if not cursor.fetchone()[0]:
+                self.skipTest('The configured PostgreSQL collation does not reproduce the reported UPPER() collision')
+
+        lookalike_signal = SignalFactoryWithImage.create(reporter__email=lookalike_email)
+        token = Token.objects.create(reporter_email=lookalike_email)
+        request_headers = {'HTTP_AUTHORIZATION': f'Token {token.key}'}
+
+        response = self.client.get(self.endpoint, **request_headers)
+        self.assertEqual(response.status_code, HTTP_200_OK)
+        self.assertEqual([str(lookalike_signal.uuid)], [result['uuid'] for result in response.json()['results']])
 
 
 class TestMySignalsListEndpointDisabled(APITestCase):

@@ -4,6 +4,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.core import mail
+from django.db import connection
 from django.test import override_settings
 from django.urls import include, path
 from django.utils.timezone import now
@@ -110,3 +111,24 @@ class TestObtainMySignalsTokenEndpoint(APITestCase):
         self.assertEqual(mail.outbox[0].to, ['reporter@example.com', ])
         self.assertEqual(mail.outbox[0].from_email, settings.DEFAULT_FROM_EMAIL)
         self.assertIn(f'{MY_SIGNALS_URL}/{token.key}', mail.outbox[0].body)
+
+    def test_request_token_sends_to_stored_email_for_dotless_i_lookalike(self):
+        if connection.vendor != 'postgresql':
+            self.skipTest('The reported email comparison issue depends on PostgreSQL collation behavior')
+
+        victim_email = 'reporter@gmail.com'
+        lookalike_email = 'reporter@gma\u0131l.com'
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT UPPER(%s) = UPPER(%s)', [lookalike_email, victim_email])
+            if not cursor.fetchone()[0]:
+                self.skipTest('The configured PostgreSQL collation does not reproduce the reported UPPER() collision')
+
+        SignalFactory.create(reporter__email=victim_email)
+
+        response = self.client.post(self.endpoint, data={'email': lookalike_email}, format='json')
+        self.assertEqual(response.status_code, HTTP_200_OK)
+
+        token = Token.objects.get()
+        self.assertEqual(token.reporter_email, victim_email)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [victim_email])

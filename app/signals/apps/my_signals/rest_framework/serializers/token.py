@@ -29,6 +29,7 @@ class MySignalsTokenSerializer(ModelSerializer):
         ).exclude(
             parent__isnull=False  # Exclude all child signals
         )
-        if not queryset.exists():
+        reporter_email = queryset.values_list('reporter__email', flat=True).first()
+        if not reporter_email:
             raise ValidationError('Unable to request a token', code='authorization')
-        return value
+        return reporter_email
