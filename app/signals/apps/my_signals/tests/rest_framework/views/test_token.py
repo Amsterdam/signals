@@ -116,19 +116,19 @@ class TestObtainMySignalsTokenEndpoint(APITestCase):
         if connection.vendor != 'postgresql':
             self.skipTest('The reported email comparison issue depends on PostgreSQL collation behavior')
 
-        victim_email = 'reporter@gmail.com'
+        reporter_email = 'reporter@gmail.com'
         lookalike_email = 'reporter@gma\u0131l.com'
         with connection.cursor() as cursor:
-            cursor.execute('SELECT UPPER(%s) = UPPER(%s)', [lookalike_email, victim_email])
+            cursor.execute('SELECT UPPER(%s) = UPPER(%s)', [lookalike_email, reporter_email])
             if not cursor.fetchone()[0]:
                 self.skipTest('The configured PostgreSQL collation does not reproduce the reported UPPER() collision')
 
-        SignalFactory.create(reporter__email=victim_email)
+        SignalFactory.create(reporter__email=reporter_email)
 
         response = self.client.post(self.endpoint, data={'email': lookalike_email}, format='json')
         self.assertEqual(response.status_code, HTTP_200_OK)
 
         token = Token.objects.get()
-        self.assertEqual(token.reporter_email, victim_email)
+        self.assertEqual(token.reporter_email, reporter_email)
         self.assertEqual(len(mail.outbox), 1)
-        self.assertEqual(mail.outbox[0].to, [victim_email])
+        self.assertEqual(mail.outbox[0].to, [reporter_email])
