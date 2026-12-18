@@ -115,6 +115,23 @@ docker-compose -f docker-compose.test.yaml run --rm api tox -e pytest signals/ap
 
 **Make sure to check if the Tox checks succeed before submitting a pull request.**
 
+### Concurrent signal updates
+
+Private signal PATCH requests wait up to two seconds to acquire the signal's
+PostgreSQL row lock before validating and applying changes atomically. If the
+lock remains busy, the API returns HTTP 409 with a `detail` asking the caller to
+refresh the signal and retry the changes. There are no automatic retries.
+The transaction-local timeout applies only to acquiring that row lock; the
+previous timeout is restored before validation and updates, including inside
+an existing transaction. Other manager operations retain their existing locking
+behavior.
+
+The PostgreSQL regression cases use independent connections:
+
+```console
+pytest signals/apps/api/tests/test_signal_update_locking.py -n0
+```
+
 ## Profiling with Django Silk
 Django Silk is a profiling tool for Django web applications. It provides
 detailed information about the performance of your views and SQL queries, among

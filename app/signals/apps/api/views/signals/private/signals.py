@@ -18,6 +18,7 @@ from rest_framework.viewsets import ReadOnlyModelViewSet
 from rest_framework_extensions.mixins import DetailSerializerMixin
 
 from signals.apps.api.filters import SignalFilterSet
+from signals.apps.api.generics.exceptions import SignalUpdateConflict
 from signals.apps.api.generics.filters import FieldMappingOrderingFilter
 from signals.apps.api.generics.pagination import HALPagination, LinkHeaderPaginationForQuerysets
 from signals.apps.api.generics.permissions import (
@@ -37,6 +38,7 @@ from signals.apps.api.serializers.signal_history import HistoryLogHalSerializer
 from signals.apps.email_integrations.utils import trigger_mail_action_for_email_preview
 from signals.apps.history.models import Log
 from signals.apps.services.domain.pdf import PDFSummaryService
+from signals.apps.signals.managers import SignalUpdateLockTimeout
 from signals.apps.signals.models import Signal
 from signals.apps.signals.models.aggregates.json_agg import JSONAgg
 from signals.apps.signals.models.functions.asgeojson import AsGeoJSON
@@ -143,6 +145,15 @@ class PrivateSignalViewSet(DetailSerializerMixin, CreateModelMixin, UpdateModelM
                 self.permission_denied(
                     request, message=getattr(permission, 'message', None)
                 )
+
+    def update(self, request, *args, **kwargs):
+        signal = self.get_object()
+        try:
+            with Signal.actions.lock_for_update(signal):
+                # Re-fetch and validate against the current state while holding the lock.
+                return super().update(request, *args, **kwargs)
+        except SignalUpdateLockTimeout as exc:
+            raise SignalUpdateConflict from exc
 
     @extend_schema(
         parameters=[
