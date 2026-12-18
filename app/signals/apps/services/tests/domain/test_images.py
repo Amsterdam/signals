@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: MPL-2.0
 # Copyright (C) 2023 Gemeente Amsterdam
 import os
+from base64 import b64decode
 from io import BytesIO
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -62,6 +64,20 @@ class TestImagesService(SIAReadWriteUserMixin, SignalsBaseApiTestCase):
         self.assertEqual(len(att_created_ats), 1)
         self.assertEqual(jpg_data_uris[0][:22], 'data:image/jpg;base64,')
         self.assertGreater(len(jpg_data_uris[0]), 22)
+
+    def test_get_context_data_images_for_gif(self):
+        gif_path = Path(__file__).parent.parent / 'test-data' / 'test.gif'
+        AttachmentFactory.create(_signal=self.signal, file__filename='test.gif', file__data=gif_path.read_bytes())
+
+        jpg_data_uris, _, _, _ = DataUriImageEncodeService.get_context_data_images(self.signal, 800)
+
+        self.assertEqual(len(jpg_data_uris), 1)
+        prefix = 'data:image/jpg;base64,'
+        self.assertTrue(jpg_data_uris[0].startswith(prefix))
+        with Image.open(BytesIO(b64decode(jpg_data_uris[0].removeprefix(prefix)))) as image:
+            image.load()
+            self.assertEqual(image.format, 'JPEG')
+            self.assertEqual(image.size, (678, 332))
 
     def test_get_context_data_images_for_rgba(self):
         # Reproduce problem reported in SIG-3972, RGBA PNG image attachment causes a failure to create PDFs
