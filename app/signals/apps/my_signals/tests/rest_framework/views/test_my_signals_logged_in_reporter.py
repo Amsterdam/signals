@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 # Copyright (C) 2022 Gemeente Amsterdam
+from django.db import connection
 from django.test import override_settings
 from django.urls import include, path
 from django.utils import timezone
@@ -58,3 +59,21 @@ class TestMySignalsLoggedInReporterEndpoint(APITestCase):
         response = self.client.get(self.endpoint, **request_headers)
         self.assertEqual(response.status_code, HTTP_401_UNAUTHORIZED)
         self.assertEqual(response.json()['detail'], 'Invalid token.')
+
+    def test_me_endpoint_rejects_dotless_i_token_for_ascii_reporter(self):
+        if connection.vendor != 'postgresql':
+            self.skipTest('The reported email comparison issue depends on PostgreSQL collation behavior')
+
+        reporter_email = 'reporter@gmail.com'
+        lookalike_email = 'reporter@gma\u0131l.com'
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT UPPER(%s) = UPPER(%s)', [lookalike_email, reporter_email])
+            if not cursor.fetchone()[0]:
+                self.skipTest('The configured PostgreSQL collation does not reproduce the reported UPPER() collision')
+
+        SignalFactory.create(reporter__email=reporter_email)
+        token = Token.objects.create(reporter_email=lookalike_email)
+        request_headers = {'HTTP_AUTHORIZATION': f'Token {token.key}'}
+
+        response = self.client.get(self.endpoint, **request_headers)
+        self.assertEqual(response.status_code, HTTP_401_UNAUTHORIZED)

@@ -69,7 +69,7 @@ class MySignalsViewSet(DetailSerializerMixin, ReadOnlyModelViewSet):
         one_year_ago = timezone.now() - relativedelta(years=1)
 
         return Signal.objects.filter(
-            reporter__email__iexact=self.request.user.email,  # Only select Signals for the logged in reporter
+            reporter__email=self.request.user.email,  # Only select Signals for the logged in reporter
             created_at__gte=one_year_ago  # Only signals from the last 12 months
         ).exclude(
             parent__isnull=False  # Exclude all child signals
