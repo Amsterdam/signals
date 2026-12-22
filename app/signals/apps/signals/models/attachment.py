@@ -9,8 +9,10 @@ from PIL import ImageFile
 from signals.apps.services.domain.checker_factories import ContentCheckerFactory
 from signals.apps.services.domain.images import IsImageChecker
 from signals.apps.services.domain.mimetypes import (
+    MimeTypeFromContentResolver,
     MimeTypeFromContentResolverFactory,
-    MimeTypeFromFilenameResolverFactory
+    MimeTypeFromFilenameResolverFactory,
+    MimeTypeResolvingError
 )
 from signals.apps.services.validator.file import (
     ContentIntegrityValidator,
@@ -93,7 +95,15 @@ class Attachment(CreatedUpdatedModel):
             is_image = IsImageChecker(self.file)
             self.is_image = is_image()
 
-            if not self.mimetype and hasattr(self.file.file, 'content_type'):
-                self.mimetype = self.file.file.content_type
+            # The multipart Content-Type header is client supplied and must not be trusted: a file can
+            # be uploaded as text/html while its content is a PNG. Use the type sniffed from the content
+            # and overwrite the upload's Content-Type so the storage backend serves the sniffed type.
+            try:
+                self.mimetype = MimeTypeFromContentResolver(self.file)()
+            except MimeTypeResolvingError:
+                # Uploads are validated (non-empty, sniffable) before saving, so this only happens for empty files.
+                self.mimetype = ''
+            else:
+                self.file.file.content_type = self.mimetype
 
         super().save(*args, **kwargs)

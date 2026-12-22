@@ -13,7 +13,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APILiveServerTestCase
 
 from signals.apps.signals.factories import AttachmentFactory, SignalFactory
-from signals.apps.signals.models import Note
+from signals.apps.signals.models import Attachment, Note
 from signals.test.utils import SignalsBaseApiTestCase
 
 THIS_DIR = os.path.dirname(__file__)
@@ -204,6 +204,18 @@ class TestAttachmentValidation(SignalsBaseApiTestCase):
             renamed = SimpleUploadedFile('not-actual.jpg', allowed_file.read(), content_type='image/jpg')
             response = self.client.post(self.private_upload_url, data={'file': renamed})
         self.assertEqual(response.status_code, 400)
+
+    def test_upload_polyglot_declared_as_html_is_stored_with_sniffed_type(self):
+        # A PNG with an HTML document appended, uploaded with a text/html Content-Type, must be stored with the
+        # type sniffed from its content, never the client supplied one.
+        with open(PNG_FILE, 'rb') as png_file:
+            polyglot = png_file.read() + b'<html><script>alert(1)</script></html>'
+        upload = SimpleUploadedFile('poc.png', polyglot, content_type='text/html')
+        response = self.client.post(self.public_upload_url, data={'file': upload})
+        self.assertEqual(response.status_code, 201)
+
+        attachment = Attachment.objects.get(_signal=self.signal)
+        self.assertEqual(attachment.mimetype, 'image/png')
 
     @patch('PIL.Image.MAX_IMAGE_PIXELS', 1)
     def test_upload_disallowed_pil_DecompressionBombError(self):
