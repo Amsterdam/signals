@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: MPL-2.0
 # Copyright (C) 2019 - 2022 Vereniging van Nederlandse Gemeenten, Gemeente Amsterdam, Delta10 B.V.
 import os
+from contextlib import contextmanager
 
 from django.contrib.gis.db import models
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import OperationalError, connection, transaction
 from django.dispatch import Signal as DjangoSignal
 
 from signals.settings import DEFAULT_SIGNAL_AREA_TYPE
@@ -35,7 +36,34 @@ def send_signals(to_send):
         django_signal.send_robust(**kwargs)
 
 
+class SignalUpdateLockTimeout(Exception):
+    """The signal row could not be locked within the update deadline."""
+
+
 class SignalManager(models.Manager):
+
+    @contextmanager
+    def lock_for_update(self, signal):
+        """Lock a signal for an API update, waiting at most two seconds."""
+        from .models import Signal
+
+        with transaction.atomic():
+            with connection.cursor() as cursor:
+                cursor.execute('SHOW lock_timeout')
+                previous_timeout = cursor.fetchone()[0]
+                try:
+                    # The savepoint also restores the timeout if acquisition fails
+                    # inside an existing transaction.
+                    with transaction.atomic():
+                        cursor.execute("SELECT set_config('lock_timeout', '2s', true)")
+                        locked_signal = Signal.objects.select_for_update().get(pk=signal.pk)
+                except OperationalError as exc:
+                    if getattr(exc.__cause__, 'pgcode', None) == '55P03':
+                        raise SignalUpdateLockTimeout from exc
+                    raise
+                cursor.execute("SELECT set_config('lock_timeout', %s, true)", [previous_timeout])
+
+            yield locked_signal
 
     def _create_initial_no_transaction(  # noqa: C901
             self, signal_data, location_data, status_data, category_assignment_data, reporter_data, priority_data=None,
