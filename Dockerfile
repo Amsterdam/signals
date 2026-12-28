@@ -4,7 +4,7 @@ ARG PYTHON_VERSION=3.12
 ##################################################
 #                   Python                       #
 ##################################################
-FROM python:${PYTHON_VERSION}-slim-bookworm AS prod
+FROM python:${PYTHON_VERSION}-slim-trixie AS prod
 
 ENV PYTHONUNBUFFERED 1
 ENV DJANGO_SETTINGS_MODULE=signals.settings
@@ -21,25 +21,26 @@ RUN set -eux;  \
     apt-get update; \
     apt-get upgrade -y; \
     apt-get install -y \
-        libgeos3.11.1 \
+        libgeos3.13.1 \
         gdal-bin \
-        libgdal32 \
-        libspatialite7 \
+        libgdal36 \
+        libspatialite8t64 \
         libfreexl1 \
         libgeotiff5 \
         libwebp7 \
         proj-bin \
-        mime-support \
+        media-types \
+        mailcap \
         gettext \
         libwebpmux3 \
         libwebpdemux2 \
         libxml2 \
         libfreetype6 \
         libtiff6 \
-        libgdk-pixbuf2.0-0 \
+        libgdk-pixbuf-2.0-0 \
         libmagic1 \
         libcairo2 \
-        libpango1.0-0 \
+        libpango-1.0-0 \
         libpq-dev \
         gcc \
         graphviz \
