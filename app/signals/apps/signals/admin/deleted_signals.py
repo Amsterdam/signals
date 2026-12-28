@@ -1,9 +1,16 @@
 # SPDX-License-Identifier: MPL-2.0
 # Copyright (C) 2022 Gemeente Amsterdam
 from django.contrib import admin
+from django.http import HttpRequest
+from import_export.admin import ExportMixin  # type: ignore[import-untyped]
+from import_export.formats.base_formats import XLSX  # type: ignore[import-untyped]
+
+from signals.apps.signals.resources import DeletedSignalResource
 
 
-class DeletedSignalAdmin(admin.ModelAdmin):
+class DeletedSignalAdmin(ExportMixin, admin.ModelAdmin):
+    resource_classes = [DeletedSignalResource]
+
     fieldsets = (
         ('Signal information', {
             'fields': ('signal_id', 'signal_uuid', 'signal_created_at', 'signal_state', 'signal_state_set_at',
@@ -21,6 +28,12 @@ class DeletedSignalAdmin(admin.ModelAdmin):
     ordering = ('-deleted_at',)
 
     search_fields = ['signal_id__exact', ]
+
+    def get_export_formats(self):
+        return [XLSX]
+
+    def has_export_permission(self, request: HttpRequest) -> bool:
+        return self.has_view_permission(request) and super().has_export_permission(request)
 
     @admin.display(description='category')
     def get_category_name(self, obj):

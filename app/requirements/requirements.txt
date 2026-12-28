@@ -133,7 +133,7 @@ django-filter==26.2
     #   drf-amsterdam
 django-fsm==5.0.2
     # via -r requirements.in
-django-import-export==4.4.6
+django-import-export[xlsx]==4.4.6
     # via -r requirements.in
 django-markdownx==4.0.11
     # via -r requirements.in
@@ -176,6 +176,8 @@ elasticsearch==7.17.13
     # via elasticsearch-dsl
 elasticsearch-dsl==7.4.1
     # via -r requirements.in
+et-xmlfile==2.0.0
+    # via openpyxl
 flower==2.2.0
     # via -r requirements.in
 fonttools[woff]==4.69.1
@@ -227,6 +229,8 @@ o365==2.1.11
     # via django-o365mail
 oauthlib==4.0.1
     # via requests-oauthlib
+openpyxl==3.1.5
+    # via tablib
 opentelemetry-api==1.45.3
     # via
     #   azure-monitor-opentelemetry-exporter
@@ -344,7 +348,7 @@ sqlparse==0.6.1
     # via
     #   django
     #   django-silk
-tablib==3.10.0
+tablib[xlsx]==3.10.0
     # via django-import-export
 textx==4.4.0
     # via -r requirements.in

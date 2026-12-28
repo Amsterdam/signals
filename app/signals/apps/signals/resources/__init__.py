@@ -4,6 +4,7 @@
 from .area import AreaResource
 from .area_type import AreaTypeResource
 from .category import CategoryResource
+from .deleted_signal import DeletedSignalResource
 from .department import DepartmentResource
 from .expression import ExpressionResource
 from .question import QuestionResource
@@ -13,6 +14,7 @@ __all__ = [
     'QuestionResource',
     'CategoryResource',
     'DepartmentResource',
+    'DeletedSignalResource',
     'ExpressionResource',
     'AreaResource',
     'RoutingExpressionResource',

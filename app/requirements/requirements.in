@@ -41,4 +41,4 @@ types-requests
 urllib3>=2.8.0
 uWSGI
 weasyprint==70.0
-django-import-export
+django-import-export[xlsx]
