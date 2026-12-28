@@ -31,7 +31,7 @@ class MySignalsTokenSerializer(ModelSerializer):
         )
         # PostgreSQL iexact can conflate distinct Unicode domains, so confirm the
         # requested address in Python through a case-insensitive comparison.
-        emails = queryset.values_list('reporter__email', flat=True)
+        emails = queryset.values_list('reporter__email', flat=True).iterator()
         normalized_email = value.lower()
         reporter_email = next((email for email in emails if email.lower() == normalized_email), None)
         if not reporter_email:
