@@ -112,10 +112,12 @@ class TestObtainMySignalsTokenEndpoint(APITestCase):
         self.assertEqual(mail.outbox[0].from_email, settings.DEFAULT_FROM_EMAIL)
         self.assertIn(f'{MY_SIGNALS_URL}/{token.key}', mail.outbox[0].body)
 
-    def test_request_token_sends_to_stored_email_for_dotless_i_lookalike(self):
+    def test_request_token_rejects_dotless_i_lookalike(self):
         if connection.vendor != 'postgresql':
             self.skipTest('The reported email comparison issue depends on PostgreSQL collation behavior')
 
+        # PostgreSQL iexact can make dotless-i and ASCII-i domains compare equal.
+        # A look-alike request must not receive a token for the ASCII reporter.
         reporter_email = 'reporter@gmail.com'
         lookalike_email = 'reporter@gma\u0131l.com'
         with connection.cursor() as cursor:
@@ -128,7 +130,36 @@ class TestObtainMySignalsTokenEndpoint(APITestCase):
         response = self.client.post(self.endpoint, data={'email': lookalike_email}, format='json')
         self.assertEqual(response.status_code, HTTP_200_OK)
 
-        token = Token.objects.get()
-        self.assertEqual(token.reporter_email, reporter_email)
+        self.assertEqual(Token.objects.count(), 0)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_request_token_ignores_older_dotless_i_lookalike_report(self):
+        # Even when the look-alike report is older, each address must only receive
+        # a token for an exact Python-lowercase match, not the first iexact result.
+        reporter_email = 'reporter@gmail.com'
+        lookalike_email = 'reporter@gma\u0131l.com'
+        with freeze_time(now() - timedelta(days=10)):
+            SignalFactory.create(reporter__email=lookalike_email)
+        SignalFactory.create(reporter__email=reporter_email)
+
+        for email in (reporter_email, lookalike_email):
+            with self.subTest(email=email):
+                response = self.client.post(self.endpoint, data={'email': email}, format='json')
+                self.assertEqual(response.status_code, HTTP_200_OK)
+                self.assertTrue(Token.objects.filter(reporter_email=email).exists())
+                self.assertEqual(mail.outbox[-1].to, [email])
+
+        self.assertEqual(Token.objects.count(), 2)
+        self.assertEqual(len(mail.outbox), 2)
+
+    def test_request_token_preserves_stored_case(self):
+        # Case-insensitive ASCII input should still work, while the token and email
+        # use the reporter's stored spelling for exact authentication and filtering.
+        reporter_email = 'Reporter@Gmail.com'
+        SignalFactory.create(reporter__email=reporter_email)
+
+        response = self.client.post(self.endpoint, data={'email': reporter_email.lower()}, format='json')
+        self.assertEqual(response.status_code, HTTP_200_OK)
+        self.assertEqual(Token.objects.get().reporter_email, reporter_email)
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, [reporter_email])

@@ -29,7 +29,11 @@ class MySignalsTokenSerializer(ModelSerializer):
         ).exclude(
             parent__isnull=False  # Exclude all child signals
         )
-        reporter_email = queryset.values_list('reporter__email', flat=True).first()
+        # PostgreSQL iexact can conflate distinct Unicode domains, so confirm the
+        # requested address in Python through a case-insensitive comparison.
+        emails = queryset.values_list('reporter__email', flat=True)
+        normalized_email = value.lower()
+        reporter_email = next((email for email in emails if email.lower() == normalized_email), None)
         if not reporter_email:
             raise ValidationError('Unable to request a token', code='authorization')
         return reporter_email
