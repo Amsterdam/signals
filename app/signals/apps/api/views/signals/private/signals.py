@@ -289,11 +289,8 @@ class PrivateSignalViewSet(DetailSerializerMixin, CreateModelMixin, UpdateModelM
         """
         SIG-3988
 
-        To speed up the generation of the GeoJSON we are now skipping DRF serializers and are constructing the response
-        in the database using the same type of query as used in the PublicSignalMapViewSet.list method.
-
-        However we are not creating a raw query, instead we are creating the query in Django ORM and
-        annotating/aggregating the result in the database. This way we keep all the benefits of the SignalFilterSet and
+        To speed up GeoJSON generation, we skip DRF serializers and use Django ORM to annotate and aggregate
+        the result in the database. This way we keep all the benefits of the SignalFilterSet and
         the 'filter_for_user' functionality AND gain all the performance by skipping DRF and letting the database
         generate the GeoJSON.
         """

@@ -490,9 +490,6 @@ API_PDF_RESIZE_IMAGES_TO: int = 800
 # Maximum size for attachments
 API_MAX_UPLOAD_SIZE: int = int(os.getenv('API_MAX_UPLOAD_SIZE', '20971520'))  # 20MB
 
-# Enable public map geo endpoint
-ENABLE_PUBLIC_GEO_SIGNAL_ENDPOINT: bool = os.getenv('ENABLE_PUBLIC_GEO_SIGNAL_ENDPOINT', False) in TRUE_VALUES
-
 # Allow 'invalid' address as unverified
 ALLOW_INVALID_ADDRESS_AS_UNVERIFIED: bool = os.getenv('ALLOW_INVALID_ADDRESS_AS_UNVERIFIED', False) in TRUE_VALUES
 

@@ -20,7 +20,6 @@ from signals.apps.api.views.signals.private.signals_promoted_to_parent import (
     SignalPromotedToParentViewSet
 )
 from signals.apps.api.views.signals.public.signals import PublicSignalViewSet
-from signals.apps.api.views.signals.public.signals_map import PublicSignalMapViewSet
 from signals.apps.api.views.source import PrivateSourcesViewSet
 from signals.apps.api.views.status_message import StatusMessagesViewSet
 from signals.apps.api.views.status_message_template import StatusMessageTemplatesViewSet
@@ -30,7 +29,6 @@ from signals.apps.api.views.stored_signal_filter import StoredSignalFilterViewSe
 __all__ = (
     'PublicSignalAttachmentsViewSet',
     'PrivateSignalAttachmentsViewSet',
-    'PublicSignalMapViewSet',
     'PublicSignalViewSet',
     'PrivateSignalViewSet',
     'SignalCategoryRemovedAfterViewSet',
