@@ -58,7 +58,12 @@ logger = logging.getLogger(__name__)
                                  description='Partial update a signal'),
 )
 class PrivateSignalViewSet(DetailSerializerMixin, CreateModelMixin, UpdateModelMixin, ReadOnlyModelViewSet):
-    """Viewset for `Signal` objects in private API"""
+    """Viewset for `Signal` objects in private API
+
+    For performance, category data and responsible department memberships are batch-loaded for each
+    page. The `category.departments` field includes only responsible departments,
+    ordered by department name. Category links and response fields are unchanged.
+    """
     queryset = Signal.objects.select_related(
         'location',
         'status',
