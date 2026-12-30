@@ -11,7 +11,9 @@ from django.contrib.auth.models import Permission
 from django.contrib.gis.geos import MultiPolygon, Polygon
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
 from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from django.utils.http import urlencode
 from freezegun import freeze_time
@@ -160,6 +162,74 @@ class TestPrivateSignalViewSet(SIAInactiveUserMixin, SIAReadUserMixin, SIAReadWr
         for i in range(len(results)):
             location = results[i].get("location")
             self.assertIsNotNone(location.get("postcode"))
+
+    def test_list_category_queries_do_not_grow_with_shared_category(self):
+        category = CategoryFactory.create()
+        first_department = DepartmentFactory.create(name='Alpha', code='ALP')
+        last_department = DepartmentFactory.create(name='Zulu', code='ZUL')
+        excluded_department = DepartmentFactory.create(name='Excluded', code='EXC')
+        CategoryDepartmentFactory.create(
+            category=category, department=last_department, is_responsible=True,
+        )
+        CategoryDepartmentFactory.create(
+            category=category, department=first_department, is_responsible=True,
+        )
+        CategoryDepartmentFactory.create(
+            category=category, department=excluded_department, is_responsible=False,
+        )
+        SignalFactory.create_batch(
+            5, category_assignment__category=category, user_assignment=None,
+        )
+        query = urlencode({'category_slug': category.slug})
+        url = f'{self.list_endpoint}?{query}'
+        self.client.get(url)
+        query_counts = []
+        for page_size in (1, 5):
+            with CaptureQueriesContext(connection) as queries:
+                response = self.client.get(f'{url}&page_size={page_size}')
+            self.assertEqual(response.status_code, 200)
+            results = response.json()['results']
+            self.assertEqual(len(results), page_size)
+            for result in results:
+                self.assertEqual(result['category']['departments'], 'ALP, ZUL')
+                self.assertEqual(result['category']['sub'], category.name)
+                self.assertEqual(result['category']['main'], category.parent.name)
+                self.assertTrue(result['category']['category_url'].endswith(
+                    f'/categories/{category.parent.slug}/sub_categories/{category.slug}',
+                ))
+            query_counts.append(sum(
+                any(f'FROM "{table}"' in query['sql'] for table in (
+                    'signals_category', 'signals_servicelevelobjective',
+                    'signals_categorydepartment', 'signals_department',
+                ))
+                for query in queries.captured_queries
+            ))
+        self.assertEqual(query_counts[0], query_counts[1])
+
+    def test_category_departments_match_list_and_detail(self):
+        categories = [CategoryFactory.create() for _ in range(2)]
+        department = DepartmentFactory.create(code='RSP')
+        CategoryDepartmentFactory.create(
+            category=categories[0], department=department, is_responsible=True,
+        )
+        CategoryDepartmentFactory.create(
+            category=categories[1], department=department, is_responsible=False,
+        )
+        signals = [
+            SignalFactory.create(
+                category_assignment__category=category, user_assignment=None,
+            )
+            for category in categories
+        ]
+        query = urlencode({'category_slug': [category.slug for category in categories]}, doseq=True)
+        response = self.client.get(f'{self.list_endpoint}?{query}')
+        self.assertEqual(response.status_code, 200)
+        results = {result['id']: result for result in response.json()['results']}
+        for signal, expected_departments in zip(signals, ('RSP', '')):
+            self.assertEqual(results[signal.pk]['category']['departments'], expected_departments)
+            response = self.client.get(self.detail_endpoint.format(pk=signal.pk))
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()['category'], results[signal.pk]['category'])
 
     def test_list_user_inactive(self):
         self.client.logout()

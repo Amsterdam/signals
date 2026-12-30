@@ -72,6 +72,12 @@ class _NestedCategoryModelSerializer(SIAModelSerializer):
         return super().validate(attrs=attrs)
 
     def get_departments(self, obj):
+        if hasattr(obj.category, 'responsible_department_assignments'):
+            return ', '.join(
+                assignment.department.code
+                for assignment in obj.category.responsible_department_assignments
+            )
+
         return ', '.join(
             obj.category.departments.filter(categorydepartment__is_responsible=True).values_list('code', flat=True)
         )

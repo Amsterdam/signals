@@ -115,6 +115,9 @@ class CategoryHyperlinkedRelatedField(serializers.HyperlinkedRelatedField):
     queryset = Category.objects.all().select_related('parent')
     parent_lookup_prefix = extensions_api_settings.DEFAULT_PARENT_LOOKUP_KWARG_NAME_PREFIX
 
+    def use_pk_only_optimization(self):
+        return False
+
     def get_object(self, view_name, view_args, view_kwargs):
         queryset = self.get_queryset()
         if f'{self.parent_lookup_prefix}parent__slug' in view_kwargs:
