@@ -3,7 +3,7 @@
 import logging
 
 from django.conf import settings
-from django.db.models import CharField, Value
+from django.db.models import CharField, Prefetch, Value
 from django.db.models.functions import JSONObject
 from django.http import HttpResponse
 from django_filters.rest_framework import DjangoFilterBackend
@@ -37,7 +37,7 @@ from signals.apps.api.serializers.signal_history import HistoryLogHalSerializer
 from signals.apps.email_integrations.utils import trigger_mail_action_for_email_preview
 from signals.apps.history.models import Log
 from signals.apps.services.domain.pdf import PDFSummaryService
-from signals.apps.signals.models import Signal
+from signals.apps.signals.models import CategoryDepartment, Signal
 from signals.apps.signals.models.aggregates.json_agg import JSONAgg
 from signals.apps.signals.models.functions.asgeojson import AsGeoJSON
 from signals.auth.backend import JWTAuthBackend
@@ -58,7 +58,12 @@ logger = logging.getLogger(__name__)
                                  description='Partial update a signal'),
 )
 class PrivateSignalViewSet(DetailSerializerMixin, CreateModelMixin, UpdateModelMixin, ReadOnlyModelViewSet):
-    """Viewset for `Signal` objects in private API"""
+    """Viewset for `Signal` objects in private API
+
+    For performance, category data and responsible department memberships are batch-loaded for each
+    page. The `category.departments` field includes only responsible departments,
+    ordered by department name. Category links and response fields are unchanged.
+    """
     queryset = Signal.objects.select_related(
         'location',
         'status',
@@ -68,7 +73,14 @@ class PrivateSignalViewSet(DetailSerializerMixin, CreateModelMixin, UpdateModelM
         'parent',
         'type_assignment',
     ).prefetch_related(
-        'category_assignment__category__departments',
+        'category_assignment__category__parent',
+        Prefetch(
+            'category_assignment__category__categorydepartment_set',
+            queryset=CategoryDepartment.objects.filter(is_responsible=True).select_related(
+                'department',
+            ).order_by('department__name'),
+            to_attr='responsible_department_assignments',
+        ),
         'children',
         'attachments',
         'notes',
