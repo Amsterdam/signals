@@ -2,9 +2,10 @@
 # Copyright (C) 2018 - 2023 Gemeente Amsterdam
 from django.conf import settings
 from django.contrib import admin
-from django.urls import include, path, re_path
+from django.urls import include, path
 from django.views.generic import TemplateView
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
+from markdownx.views import MarkdownifyView
 
 from signals.apps.api.generics.routers import BaseSignalsAPIRootView
 
@@ -21,7 +22,8 @@ urlpatterns = [
 
     # The Django admin
     path('signals/admin/', admin.site.urls),
-    re_path(r'^signals/markdownx/', include('markdownx.urls')),
+    path('signals/markdownx/markdownify/', admin.site.admin_view(MarkdownifyView.as_view()),
+         name='markdownx_markdownify'),
 
     # SOAP stand-in endpoints
     path('signals/sigmax/', include('signals.apps.sigmax.urls')),
