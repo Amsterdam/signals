@@ -164,6 +164,15 @@ class TestPrivateSignalViewSet(SIAInactiveUserMixin, SIAReadUserMixin, SIAReadWr
             self.assertIsNotNone(location.get("postcode"))
 
     def test_list_category_queries_do_not_grow_with_shared_category(self):
+        """
+        Guard against per-signal category reads when signals share a category.
+
+        Compare pages of one and five results using the usual slug filter.
+        Category, SLO snapshot and department query counts must stay constant;
+        total request queries are not compared because feedback reads are outside
+        this optimization. Also preserve category names, slug-based URLs and
+        responsible department codes ordered by department name.
+        """
         category = CategoryFactory.create()
         first_department = DepartmentFactory.create(name='Alpha', code='ALP')
         last_department = DepartmentFactory.create(name='Zulu', code='ZUL')
@@ -182,6 +191,7 @@ class TestPrivateSignalViewSet(SIAInactiveUserMixin, SIAReadUserMixin, SIAReadWr
         )
         query = urlencode({'category_slug': category.slug})
         url = f'{self.list_endpoint}?{query}'
+        # Warm permission caches before comparing database query counts.
         self.client.get(url)
         query_counts = []
         for page_size in (1, 5):
@@ -207,6 +217,15 @@ class TestPrivateSignalViewSet(SIAInactiveUserMixin, SIAReadUserMixin, SIAReadWr
         self.assertEqual(query_counts[0], query_counts[1])
 
     def test_category_departments_match_list_and_detail(self):
+        """
+        Preserve category output across the list and detail serializers.
+
+        The same department is responsible for one category but not the other.
+        Its code must appear only for the responsible category; an empty
+        prefetched membership list must produce an empty string. Filtering by
+        multiple slugs also checks that memberships stay with their category.
+        Compare the full category payload to catch differences in either endpoint.
+        """
         categories = [CategoryFactory.create() for _ in range(2)]
         department = DepartmentFactory.create(code='RSP')
         CategoryDepartmentFactory.create(
