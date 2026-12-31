@@ -119,11 +119,14 @@ def _update_status_actualiseerZaakstatus_Lk01(signal, request_data):
         }
     }
 
+    note_text = None
     if settings.SIGMAX_END_STATE_IS_AFGEHANDELD and resultaat_text == 'afgerond':
         # The workflow also allows other states to move to AFGEHANDELD, CityControl may only close sent signals.
         if signal.status.state != workflow.VERZONDEN:
             raise ValidationError('Signal is not in the sent state.')
 
+        # The status text is replaced by a generic one, keep the result and reason from CityControl in a note.
+        note_text = status_data['text']
         status_data.update({
             'state': workflow.AFGEHANDELD,
             'send_email': True,
@@ -132,6 +135,9 @@ def _update_status_actualiseerZaakstatus_Lk01(signal, request_data):
 
     # We let exceptions bubble up (must lead to a error message to CityControl).
     Signal.actions.update_status(data=status_data, signal=signal)
+
+    if note_text:
+        Signal.actions.create_note({'text': note_text}, signal)
 
 
 def _add_note_actualiseerZaakstatus_Lk01(signal, request_data):

@@ -365,7 +365,7 @@ class TestSoapEndpoint(SIAReadWriteUserMixin, SignalsBaseApiTestCase):
             )
 
         self.assertEqual(response.status_code, 200)
-        # Two status updates, but the reporter must be mailed only once
+        # A single status update, so the reporter is mailed only once
         send_mail_reporter.assert_called_once_with(pk=signal.pk)
 
         signal.refresh_from_db()
@@ -373,6 +373,7 @@ class TestSoapEndpoint(SIAReadWriteUserMixin, SignalsBaseApiTestCase):
         self.assertEqual(signal.status.state, workflow.AFGEHANDELD)
         # Should use the special status text
         self.assertEqual(signal.status.text, 'Test opgelost bericht')
+        self.assertEqual([note.text for note in signal.notes.all()], ['afgerond: Het probleem is opgelost'])
         self.assertFalse(signal.statuses.filter(state=workflow.AFGEHANDELD_EXTERN).exists())
 
     @override_settings(SIGMAX_END_STATE_IS_AFGEHANDELD=True)
