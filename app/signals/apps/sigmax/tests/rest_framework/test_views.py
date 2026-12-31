@@ -355,6 +355,40 @@ class TestSoapEndpoint(SIAReadWriteUserMixin, SignalsBaseApiTestCase):
         self.client.force_authenticate(user=self.sigmax_user)
 
         # call our SOAP endpoint
+        with mock.patch('signals.apps.email_integrations.tasks.send_mail_reporter.delay') as send_mail_reporter, \
+                self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(
+                SOAP_ENDPOINT,
+                data=incoming_msg,
+                HTTP_SOAPACTION=ACTUALISEER_ZAAK_STATUS,
+                content_type='text/xml',
+            )
+
+        self.assertEqual(response.status_code, 200)
+        # Two status updates, but the reporter must be mailed only once
+        send_mail_reporter.assert_called_once_with(pk=signal.pk)
+
+        signal.refresh_from_db()
+        # Should be AFGEHANDELD instead of AFGEHANDELD_EXTERN when setting is enabled
+        self.assertEqual(signal.status.state, workflow.AFGEHANDELD)
+        # Should use the special status text
+        self.assertEqual(signal.status.text, 'Test opgelost bericht')
+        self.assertFalse(signal.statuses.filter(state=workflow.AFGEHANDELD_EXTERN).exists())
+
+    @override_settings(SIGMAX_END_STATE_IS_AFGEHANDELD=True)
+    def test_sigmax_end_state_does_not_close_signal_that_was_not_sent(self):
+        signal = SignalFactoryValidLocation.create(status__state=workflow.BEHANDELING)
+
+        incoming_context = {
+            'signal': signal,
+            'tijdstipbericht': '20180927100000',
+            'resultaat_omschrijving': 'afgerond',
+            'resultaat_toelichting': 'Het probleem is opgelost',
+            'resultaat_datum': '2018101111485276',
+        }
+        incoming_msg = render_to_string('sigmax/actualiseerZaakstatus_Lk01.xml', incoming_context)
+
+        self.client.force_authenticate(user=self.sigmax_user)
         response = self.client.post(
             SOAP_ENDPOINT,
             data=incoming_msg,
@@ -362,10 +396,6 @@ class TestSoapEndpoint(SIAReadWriteUserMixin, SignalsBaseApiTestCase):
             content_type='text/xml',
         )
 
-        self.assertEqual(response.status_code, 200)
-
+        self.assertEqual(response.status_code, 500)
         signal.refresh_from_db()
-        # Should be AFGEHANDELD instead of AFGEHANDELD_EXTERN when setting is enabled
-        self.assertEqual(signal.status.state, workflow.AFGEHANDELD)
-        # Should use the special status text
-        self.assertEqual(signal.status.text, 'Test opgelost bericht')
+        self.assertEqual(signal.status.state, workflow.BEHANDELING)
