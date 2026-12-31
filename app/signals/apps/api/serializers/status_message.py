@@ -51,6 +51,13 @@ class StatusMessageSerializer(serializers.ModelSerializer):
         return self._update_categories(instance, categories_data)
 
 
+class StatusMessageListSerializer(StatusMessageSerializer):
+    """Read category IDs from assignments without loading category history tracking."""
+    categories = serializers.SlugRelatedField(
+        source='statusmessagecategory_set', slug_field='category_id', many=True, read_only=True,
+    )
+
+
 class CurrentCategoryDefault:
     requires_context = True
 

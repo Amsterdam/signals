@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 # Copyright (C) 2023 Gemeente Amsterdam
 from django.db import transaction
+from django.db.models import Prefetch
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import OrderingFilter
 from rest_framework.mixins import CreateModelMixin
@@ -12,6 +13,7 @@ from signals.apps.api.filters.status_messages import StatusMessagesFilterSet
 from signals.apps.api.generics.permissions import ModelWritePermissions, SIAPermissions
 from signals.apps.api.serializers.status_message import (
     StatusMessageCategoryPositionSerializer,
+    StatusMessageListSerializer,
     StatusMessageSerializer
 )
 from signals.apps.signals.models import StatusMessage, StatusMessageCategory
@@ -40,6 +42,20 @@ class StatusMessagesViewSet(ModelViewSet):
     ordering_fields = ('created_at',
                        'updated_at',
                        ('statusmessagecategory__position', 'position'),)
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.action == 'list':
+            return queryset.prefetch_related(Prefetch(
+                'statusmessagecategory_set',
+                queryset=StatusMessageCategory.objects.order_by('category__name'),
+            ))
+        return queryset
+
+    def get_serializer_class(self):
+        if self.action == 'list':
+            return StatusMessageListSerializer
+        return super().get_serializer_class()
 
     @transaction.atomic()
     def perform_create(self, serializer):

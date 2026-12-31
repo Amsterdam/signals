@@ -754,6 +754,77 @@ class TestStatusMessageEndpoint(SIAReadWriteUserMixin, SignalsBaseApiTestCase):
         self.assertEqual(body['count'], 5)
         self.assertEqual(len(body['results']), 5)
 
+    def test_list_query_count_does_not_grow_with_page_size(self):
+        category = CategoryFactory.create()
+        StatusMessageCategoryFactory.create(status_message=self.status_message, category=category, position=0)
+        self.client.get(self.PATH, format='json')
+
+        with self.assertNumQueries(3):
+            response = self.client.get(self.PATH, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['results'][0]['categories'], [category.pk])
+
+        for status_message in StatusMessageFactory.create_batch(100):
+            StatusMessageCategoryFactory.create(status_message=status_message, category=category, position=0)
+
+        with self.assertNumQueries(3):
+            response = self.client.get(self.PATH, format='json')
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body['count'], 101)
+        self.assertEqual(len(body['results']), 100)
+        self.assertIsNotNone(body['_links']['next']['href'])
+        for result in body['results']:
+            self.assertEqual(result['categories'], [category.pk])
+
+        with self.assertNumQueries(3):
+            response = self.client.get(self.PATH, {'page': 2}, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['results'][0]['id'], self.status_message.pk)
+        self.assertEqual(response.json()['results'][0]['categories'], [category.pk])
+
+    def test_category_filtered_list_returns_all_assigned_categories(self):
+        categories = [CategoryFactory.create(name=name) for name in ('ZZZ', 'AAA')]
+        for category in categories:
+            StatusMessageCategoryFactory.create(status_message=self.status_message, category=category, position=0)
+        for state, active in (('m', True), ('o', False)):
+            status_message = StatusMessageFactory.create(state=state, active=active)
+            StatusMessageCategoryFactory.create(status_message=status_message, category=categories[0], position=0)
+        StatusMessageFactory.create(state='o', active=True)
+
+        response = self.client.get(self.PATH, {
+            'category_id': categories[0].pk,
+            'state': 'o',
+            'active': True,
+            'ordering': 'created_at',
+        }, format='json')
+
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body['count'], 1)
+        self.assertEqual(body['results'][0]['id'], self.status_message.pk)
+        self.assertEqual(body['results'][0]['categories'], [categories[1].pk, categories[0].pk])
+
+    def test_list_reflects_category_updates(self):
+        category = CategoryFactory.create()
+        self.client.get(self.PATH, format='json')
+
+        response = self.client.patch(
+            self.PATH + str(self.status_message.pk), {'categories': [category.pk]}, format='json',
+        )
+        self.assertEqual(response.status_code, 200)
+        response = self.client.get(self.PATH, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['results'][0]['categories'], [category.pk])
+
+        response = self.client.patch(
+            self.PATH + str(self.status_message.pk), {'categories': []}, format='json',
+        )
+        self.assertEqual(response.status_code, 200)
+        response = self.client.get(self.PATH, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['results'][0]['categories'], [])
+
     def test_get_filter_list(self):
         # 1 status message for state 'm'
         StatusMessageFactory.create(state='m')
