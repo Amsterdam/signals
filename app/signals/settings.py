@@ -489,6 +489,7 @@ API_PDF_RESIZE_IMAGES_TO: int = 800
 
 # Maximum size for attachments
 API_MAX_UPLOAD_SIZE: int = int(os.getenv('API_MAX_UPLOAD_SIZE', '20971520'))  # 20MB
+API_MAX_NUMBER_OF_PUBLIC_ATTACHMENTS: int = int(os.getenv('API_MAX_NUMBER_OF_PUBLIC_ATTACHMENTS', '9'))
 
 # Allow 'invalid' address as unverified
 ALLOW_INVALID_ADDRESS_AS_UNVERIFIED: bool = os.getenv('ALLOW_INVALID_ADDRESS_AS_UNVERIFIED', False) in TRUE_VALUES
